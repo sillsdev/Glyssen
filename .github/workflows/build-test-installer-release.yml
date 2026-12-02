@@ -79,13 +79,34 @@ jobs:
       - name: Build installer
         run: msbuild build\Glyssen.proj /t:Installer /p:Configuration=$env:Configuration /m
 
-      - name: Sign installer
+      # Signing and RFC3161-timestamping in a single signtool call corrupts the Burn bootstrapper
+      # bundle (its attached container ends up unreadable at install time: Burn fails with
+      # "Failed to extract all files from container" / 0x80070001). Confirmed independent of WiX
+      # version and of two-phase engine/bundle signing; splitting into two separate signtool calls
+      # (sign, then timestamp) fixes it. See sillsdev/codesign#32, which exposes the pass-through
+      # inputs this step needs; pinned to that branch's commit until it merges and a new tag is cut.
+      - name: Sign installer (without timestamping; see sillsdev/codesign#32)
         if: ${{ github.event_name != 'pull_request' }}
-        uses: sillsdev/codesign/trusted-signing-action@v3
+        uses: sillsdev/codesign/trusted-signing-action@105f8cab80c33990a2eaf2c6a4a688c909895b8d
         with:
           credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
           files-folder: output/installer
           files-folder-filter: GlyssenInstaller*.exe
+          timestamp-rfc3161: ''
+
+      - name: Timestamp installer (separately; see sillsdev/codesign#32)
+        if: ${{ github.event_name != 'pull_request' }}
+        shell: pwsh
+        run: |
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like "*\x64\*" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1).FullName
+          if (-not $signtool) { throw "signtool.exe not found" }
+          Get-ChildItem "output/installer" -Filter "GlyssenInstaller*.exe" | ForEach-Object {
+            & $signtool timestamp /tr http://timestamp.acs.microsoft.com /td SHA256 $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool timestamp failed for $($_.FullName)" }
+          }
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v7
