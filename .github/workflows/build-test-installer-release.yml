@@ -76,8 +76,19 @@ jobs:
       - name: Create HTML release notes
         run: msbuild build\Glyssen.proj /t:ConvertReleaseNotesToHtml /p:Configuration=$env:Configuration
 
-      - name: Build installer
-        run: msbuild build\Glyssen.proj /t:Installer /p:Configuration=$env:Configuration /m
+      - name: Build installer MSI
+        run: msbuild build\Glyssen.proj /t:InstallerMsi /p:Configuration=$env:Configuration /m
+
+      - name: Sign installer MSI
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: sillsdev/codesign/trusted-signing-action@v3
+        with:
+          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
+          files-folder: output/installer
+          files-folder-filter: Glyssen.msi
+
+      - name: Build installer bundle
+        run: msbuild build\Glyssen.proj /t:InstallerBundle /p:Configuration=$env:Configuration /m
 
       # A Burn bundle must have its engine signed *before* the attached container is reattached:
       # insignia -ab records that signature's location, which Burn needs to find the container once
