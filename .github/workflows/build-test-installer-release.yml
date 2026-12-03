@@ -95,7 +95,7 @@ jobs:
           timestamp-rfc3161: ''
 
       - name: Timestamp installer (separately; see sillsdev/codesign#32)
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ false }} # TEMP DEBUG: isolating whether Trusted Signing's own sign-only output is already corrupt
         shell: pwsh
         run: |
           $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
