@@ -79,34 +79,47 @@ jobs:
       - name: Build installer
         run: msbuild build\Glyssen.proj /t:Installer /p:Configuration=$env:Configuration /m
 
-      # Signing and RFC3161-timestamping in a single signtool call corrupts the Burn bootstrapper
-      # bundle (its attached container ends up unreadable at install time: Burn fails with
-      # "Failed to extract all files from container" / 0x80070001). Confirmed independent of WiX
-      # version and of two-phase engine/bundle signing; splitting into two separate signtool calls
-      # (sign, then timestamp) fixes it. See sillsdev/codesign#32, which exposes the pass-through
-      # inputs this step needs; pinned to that branch's commit until it merges and a new tag is cut.
-      - name: Sign installer (without timestamping; see sillsdev/codesign#32)
+      # A Burn bundle must have its engine signed *before* the attached container is reattached:
+      # insignia -ab records that signature's location, which Burn needs to find the container once
+      # the whole bundle is signed. See https://wixtoolset.org/docs/v3/overview/insignia/
+      - name: Detach installer engine
         if: ${{ github.event_name != 'pull_request' }}
-        uses: sillsdev/codesign/trusted-signing-action@105f8cab80c33990a2eaf2c6a4a688c909895b8d
+        shell: pwsh
+        run: |
+          $bundles = @(Get-ChildItem output/installer -Filter "GlyssenInstaller*.exe")
+          if ($bundles.Count -ne 1) { throw "Expected exactly one installer bundle, found $($bundles.Count)" }
+          $insignia = if ($env:WIX) { Join-Path $env:WIX "bin\insignia.exe" } else { "C:\Program Files (x86)\WiX Toolset v3.14\bin\insignia.exe" }
+          if (-not (Test-Path $insignia)) { throw "insignia.exe not found at $insignia" }
+          "INSIGNIA=$insignia" >> $env:GITHUB_ENV
+          $engineDir = New-Item -ItemType Directory -Force "${{ runner.temp }}/engine"
+          & $insignia -nologo -ib $bundles[0].FullName -o (Join-Path $engineDir $bundles[0].Name)
+          if ($LASTEXITCODE -ne 0) { throw "insignia -ib failed" }
+
+      - name: Sign installer engine
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: sillsdev/codesign/trusted-signing-action@v3
+        with:
+          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
+          files-folder: ${{ runner.temp }}/engine
+          files-folder-filter: GlyssenInstaller*.exe
+
+      # Argument order matters: the signed engine first, then the bundle holding the container.
+      - name: Reattach signed engine
+        if: ${{ github.event_name != 'pull_request' }}
+        shell: pwsh
+        run: |
+          $bundle = Get-ChildItem output/installer -Filter "GlyssenInstaller*.exe" | Select-Object -First 1
+          $engine = Join-Path "${{ runner.temp }}/engine" $bundle.Name
+          & $env:INSIGNIA -nologo -ab $engine $bundle.FullName -o $bundle.FullName
+          if ($LASTEXITCODE -ne 0) { throw "insignia -ab failed" }
+
+      - name: Sign installer
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: sillsdev/codesign/trusted-signing-action@v3
         with:
           credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
           files-folder: output/installer
           files-folder-filter: GlyssenInstaller*.exe
-          timestamp-rfc3161: ''
-
-      - name: Timestamp installer (separately; see sillsdev/codesign#32)
-        if: ${{ false }} # TEMP DEBUG: isolating whether Trusted Signing's own sign-only output is already corrupt
-        shell: pwsh
-        run: |
-          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -like "*\x64\*" } |
-            Sort-Object FullName -Descending |
-            Select-Object -First 1).FullName
-          if (-not $signtool) { throw "signtool.exe not found" }
-          Get-ChildItem "output/installer" -Filter "GlyssenInstaller*.exe" | ForEach-Object {
-            & $signtool timestamp /tr http://timestamp.acs.microsoft.com /td SHA256 $_.FullName
-            if ($LASTEXITCODE -ne 0) { throw "signtool timestamp failed for $($_.FullName)" }
-          }
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v7
