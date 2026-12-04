@@ -46,6 +46,7 @@ back-up plan.)
 
 ## _DATE_ Glyssen _VERSION_
 - Fixed bug when project quote system is not set.
+- Fixed a bug that could associate a user's real email address and name with their analytics data if they ever changed the UI language, even though analytics are supposed to be anonymous.
 - Improved Analytics.
 - Added the ability to opt out of analytics reporting, via the Installer and the Privacy menu.
 - Upgraded several third-party libraries, including the localization framework.
