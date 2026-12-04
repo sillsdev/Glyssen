@@ -32,7 +32,9 @@
 	<Import Project="$(SILReleaseTasksProps)" Condition="Exists('$(SILReleaseTasksProps)')" />
 	<Import Project="$(SILBuildTasksProps)" Condition="Exists('$(SILBuildTasksProps)')" />
 
-	<Target Name="SetInstallerVersionNumber" DependsOnTargets="Build">
+	<Target Name="SetInstallerVersionNumber" DependsOnTargets="Build;SetInstallerFileName"/>
+
+	<Target Name="SetInstallerFileName">
 		<!-- Now using semantic versioning 2.0.0, so version number comes from GitVersion. -->
 		<Message Text="SemVer: $(GitVersion_Semver)" Importance="high"/>
 
@@ -89,8 +91,12 @@
       ReplacementText="$(GitVersion_MajorMinorPatch)" />
   </Target>
   
-	<Target Name="Installer" DependsOnTargets="SetInstallerVersionNumber; MakeWixForDistFiles; MakeWixForXulRunner; Build ">
-	
+	<Target Name="Installer" DependsOnTargets="InstallerMsi;InstallerBundle"/>
+
+	<!-- InstallerMsi and InstallerBundle can also be run as separate builds, so the MSI can be signed
+		before the bundle embeds it (the bundle records the MSI's hash when it is built). -->
+	<Target Name="InstallerMsi" DependsOnTargets="SetInstallerVersionNumber; MakeWixForDistFiles; MakeWixForXulRunner; Build ">
+
 		<Message Text="Making Installer Version: $(GitVersion_MajorMinorPatch)" Importance="high" />
 
 		<!-- set the version number in the installer configuration program.	Perhaps there's a way to just send in the variables rather than this brute-force
@@ -99,13 +105,22 @@
 		<FileUpdate File="$(RootDir)\Installer\Installer.wxs" Regex='Property_ProductVersion = ".*"'
 			ReplacementText ="Property_ProductVersion = &quot;$(GitVersion_MajorMinorPatch)&quot;" />
 
+		<MSBuild
+			Projects="$(RootDir)\Installer\Installer.wixproj"
+			Targets="Rebuild"
+			Properties="Configuration=$(Configuration);Platform=$(Platform)" />
+	</Target>
+
+	<Target Name="InstallerBundle" DependsOnTargets="SetInstallerFileName">
+
 		<FileUpdate File="$(RootDir)\Installer\Bootstrapper\Glyssen Bootstrap Installer.wxs" Regex='Property_ProductVersion = ".*"'
 			ReplacementText ="Property_ProductVersion = &quot;$(GitVersion_MajorMinorPatch)&quot;" />
-		
+
+		<!-- BuildProjectReferences=false: use the already-built MSI rather than rebuilding it. -->
 		<MSBuild
-			Projects="$(RootDir)\Installer\Installer.sln"
+			Projects="$(RootDir)\Installer\Bootstrapper\Glyssen Bootstrap Installer.wixproj"
 			Targets="Rebuild"
-			Properties="Configuration=$(Configuration)" />
+			Properties="Configuration=$(Configuration);Platform=$(Platform);BuildProjectReferences=false" />
 		<Message Text="Build Complete"/>
 
 		<!-- remove an existing one with the same name, if necessary -->

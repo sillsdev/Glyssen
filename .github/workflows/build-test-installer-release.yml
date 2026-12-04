@@ -76,8 +76,53 @@ jobs:
       - name: Create HTML release notes
         run: msbuild build\Glyssen.proj /t:ConvertReleaseNotesToHtml /p:Configuration=$env:Configuration
 
-      - name: Build installer
-        run: msbuild build\Glyssen.proj /t:Installer /p:Configuration=$env:Configuration /m
+      - name: Build installer MSI
+        run: msbuild build\Glyssen.proj /t:InstallerMsi /p:Configuration=$env:Configuration /m
+
+      - name: Sign installer MSI
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: sillsdev/codesign/trusted-signing-action@v3
+        with:
+          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
+          files-folder: output/installer
+          files-folder-filter: Glyssen.msi
+
+      - name: Build installer bundle
+        run: msbuild build\Glyssen.proj /t:InstallerBundle /p:Configuration=$env:Configuration /m
+
+      # A Burn bundle must have its engine signed *before* the attached container is reattached:
+      # insignia -ab records that signature's location, which Burn needs to find the container once
+      # the whole bundle is signed. See https://wixtoolset.org/docs/v3/overview/insignia/
+      - name: Detach installer engine
+        if: ${{ github.event_name != 'pull_request' }}
+        shell: pwsh
+        run: |
+          $bundles = @(Get-ChildItem output/installer -Filter "GlyssenInstaller*.exe")
+          if ($bundles.Count -ne 1) { throw "Expected exactly one installer bundle, found $($bundles.Count)" }
+          $insignia = if ($env:WIX) { Join-Path $env:WIX "bin\insignia.exe" } else { "C:\Program Files (x86)\WiX Toolset v3.14\bin\insignia.exe" }
+          if (-not (Test-Path $insignia)) { throw "insignia.exe not found at $insignia" }
+          "INSIGNIA=$insignia" >> $env:GITHUB_ENV
+          $engineDir = New-Item -ItemType Directory -Force "${{ runner.temp }}/engine"
+          & $insignia -nologo -ib $bundles[0].FullName -o (Join-Path $engineDir $bundles[0].Name)
+          if ($LASTEXITCODE -ne 0) { throw "insignia -ib failed" }
+
+      - name: Sign installer engine
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: sillsdev/codesign/trusted-signing-action@v3
+        with:
+          credentials: ${{ secrets.TRUSTED_SIGNING_CREDENTIALS }}
+          files-folder: ${{ runner.temp }}/engine
+          files-folder-filter: GlyssenInstaller*.exe
+
+      # Argument order matters: the signed engine first, then the bundle holding the container.
+      - name: Reattach signed engine
+        if: ${{ github.event_name != 'pull_request' }}
+        shell: pwsh
+        run: |
+          $bundle = Get-ChildItem output/installer -Filter "GlyssenInstaller*.exe" | Select-Object -First 1
+          $engine = Join-Path "${{ runner.temp }}/engine" $bundle.Name
+          & $env:INSIGNIA -nologo -ab $engine $bundle.FullName -o $bundle.FullName
+          if ($LASTEXITCODE -ne 0) { throw "insignia -ab failed" }
 
       - name: Sign installer
         if: ${{ github.event_name != 'pull_request' }}
