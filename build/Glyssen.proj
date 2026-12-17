@@ -7,7 +7,7 @@
 		<SolutionPath>$(RootDir)/$(Solution)</SolutionPath>
 		<ApplicationName>Glyssen</ApplicationName>
 		<Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
-		<ExtraExcludeCategories Condition="'$(teamcity_version)' != ''">SkipOnTeamCity,$(ExtraExcludeCategories)</ExtraExcludeCategories>
+		<ExtraExcludeCategories Condition="'$(teamcity_version)' != ''">SkipInCI,$(ExtraExcludeCategories)</ExtraExcludeCategories>
 		<TeamCity Condition="'$(teamcity_version)' != ''">true</TeamCity>
 		<TeamCity Condition="'$(teamcity_version)' == ''">false</TeamCity>
 		<SILBuildTasksProps>$(RootDir)/packages/SIL.BuildTasks/build/SIL.BuildTasks.props</SILBuildTasksProps>
@@ -32,7 +32,9 @@
 	<Import Project="$(SILReleaseTasksProps)" Condition="Exists('$(SILReleaseTasksProps)')" />
 	<Import Project="$(SILBuildTasksProps)" Condition="Exists('$(SILBuildTasksProps)')" />
 
-	<Target Name="SetInstallerVersionNumber" DependsOnTargets="Build">
+	<Target Name="SetInstallerVersionNumber" DependsOnTargets="Build;SetInstallerFileName"/>
+
+	<Target Name="SetInstallerFileName">
 		<!-- Now using semantic versioning 2.0.0, so version number comes from GitVersion. -->
 		<Message Text="SemVer: $(GitVersion_Semver)" Importance="high"/>
 
@@ -66,20 +68,35 @@
 		<NUnit3
 			TeamCity="$(TeamCity)"
 			Verbose="true"
-			ToolPath="$(RootDir)/packages/NUnit.ConsoleRunner.3.20.0/tools"
+			ToolPath="$(RootDir)/packages/NUnit.ConsoleRunner.3.22.0/tools"
 			WorkingDirectory="$(RootDir)/output/$(Configuration)"
 			Assemblies="@(TestAssemblies)"
-			ExcludeCategory="$(ExtraExcludeCategories)$(excludedCategories)" 
+			ExcludeCategory="$(ExtraExcludeCategories)$(excludedCategories)"
+			OutputXmlFile="$(RootDir)/output/$(Configuration)/TestResults.xml"
+			UseNUnit3Xml="true"
 			Force32Bit="false" />
 	</Target>
 		
-	<Target Name="ConvertReleaseNotesToHtml">
+	<Target Name="ConvertReleaseNotesToHtml" DependsOnTargets="UpdateReleaseNotes">
 		<CreateReleaseNotesHtml ChangelogFile="$(RootDir)/DistFiles/ReleaseNotes.md"
 			HtmlFile="$(RootDir)/output/ReleaseNotes.htm" />
 	</Target>
-	
-	<Target Name="Installer" DependsOnTargets="SetInstallerVersionNumber; MakeWixForDistFiles; MakeWixForXulRunner; Build ">
-	
+
+  <Target Name="UpdateReleaseNotes" DependsOnTargets="SetInstallerVersionNumber">
+    <FileUpdate
+      File="$(RootDir)/DistFiles/ReleaseNotes.md"
+      DatePlaceHolder='_DATE_'
+      DateFormat='MMMM d yyyy'
+      Regex='_VERSION_'
+      ReplacementText="$(GitVersion_MajorMinorPatch)" />
+  </Target>
+  
+	<Target Name="Installer" DependsOnTargets="InstallerMsi;InstallerBundle"/>
+
+	<!-- InstallerMsi and InstallerBundle can also be run as separate builds, so the MSI can be signed
+		before the bundle embeds it (the bundle records the MSI's hash when it is built). -->
+	<Target Name="InstallerMsi" DependsOnTargets="SetInstallerVersionNumber; MakeWixForDistFiles; MakeWixForXulRunner; Build ">
+
 		<Message Text="Making Installer Version: $(GitVersion_MajorMinorPatch)" Importance="high" />
 
 		<!-- set the version number in the installer configuration program.	Perhaps there's a way to just send in the variables rather than this brute-force
@@ -88,13 +105,22 @@
 		<FileUpdate File="$(RootDir)\Installer\Installer.wxs" Regex='Property_ProductVersion = ".*"'
 			ReplacementText ="Property_ProductVersion = &quot;$(GitVersion_MajorMinorPatch)&quot;" />
 
+		<MSBuild
+			Projects="$(RootDir)\Installer\Installer.wixproj"
+			Targets="Rebuild"
+			Properties="Configuration=$(Configuration);Platform=$(Platform)" />
+	</Target>
+
+	<Target Name="InstallerBundle" DependsOnTargets="SetInstallerFileName">
+
 		<FileUpdate File="$(RootDir)\Installer\Bootstrapper\Glyssen Bootstrap Installer.wxs" Regex='Property_ProductVersion = ".*"'
 			ReplacementText ="Property_ProductVersion = &quot;$(GitVersion_MajorMinorPatch)&quot;" />
-		
+
+		<!-- BuildProjectReferences=false: use the already-built MSI rather than rebuilding it. -->
 		<MSBuild
-			Projects="$(RootDir)\Installer\Installer.sln"
+			Projects="$(RootDir)\Installer\Bootstrapper\Glyssen Bootstrap Installer.wixproj"
 			Targets="Rebuild"
-			Properties="Configuration=$(Configuration)" />
+			Properties="Configuration=$(Configuration);Platform=$(Platform);BuildProjectReferences=false" />
 		<Message Text="Build Complete"/>
 
 		<!-- remove an existing one with the same name, if necessary -->
@@ -136,6 +162,27 @@
 			Regex='DEV_VERSION_NUMBER'
 			ReplacementText ="$(GitVersion_MajorMinorPatch)" />
 
+	</Target>
+
+	<Target Name="GenerateBridgeAppcast">
+		<!-- Produces a standalone, correctly-versioned appcast.xml for publishing to this
+			project's legacy TeamCity artifact location only (the one still baked into
+			installations predating the move to GitHub Actions). TeamCity no longer builds
+			the installer itself, so this intentionally doesn't depend on Build/Installer:
+			it just patches the template with the version of whatever was actually built
+			and released via GitHub Actions, so existing installations can discover the new
+			release and fetch it from software.sil.org, same as the enclosure URL below has
+			always pointed to. This target (and the TeamCity build configuration that calls
+			it) can be retired once installations old enough to still be polling the legacy
+			URL are no longer a concern. -->
+		<MakeDir Directories="$(RootDir)\output" ContinueOnError="true" />
+
+		<Copy SourceFiles="$(RootDir)\Installer\appcast.xml" DestinationFolder="$(RootDir)\output" />
+
+		<FileUpdate File="$(RootDir)\output\appcast.xml"
+			DatePlaceholder='DEV_RELEASE_DATE'
+			Regex='DEV_VERSION_NUMBER'
+			ReplacementText="$(GitVersion_MajorMinorPatch)" />
 	</Target>
 
 	<Target Name="ReferenceTextUtilityInstaller" DependsOnTargets="SetInstallerVersionNumber; Build ">

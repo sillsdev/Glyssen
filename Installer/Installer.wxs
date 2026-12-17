@@ -13,7 +13,7 @@
 <?define Property_UpgradeCode = "{cd92c128-d3c7-4c9a-acc6-81e4184ef6ca}" ?>
 
 <!-- good intro to the component vs. file thing, and why each file here is a separate component:
-http://blogs.msdn.com/robmen/archive/2003/10/04/56479.aspx -->
+https://blogs.msdn.com/robmen/archive/2003/10/04/56479.aspx -->
 
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:netfx="http://schemas.microsoft.com/wix/NetFxExtension"
       xmlns:fire="http://schemas.microsoft.com/wix/FirewallExtension">
@@ -26,7 +26,7 @@ http://blogs.msdn.com/robmen/archive/2003/10/04/56479.aspx -->
 
     <!-- changed schedule from afterInstallInitialize, to afterInstallValidate, hopes that upgrades which have some library (e.g. palaso) with a lower version won't leave us
         with no palaso at all, as afterInstallInitialize was doing. But it's not clear whether even this will work, as it depends on when the "costing" happens:
-        http://msdn.microsoft.com/en-us/library/aa371197.aspx -->
+        https://msdn.microsoft.com/en-us/library/aa371197.aspx -->
     <MajorUpgrade Schedule="afterInstallValidate"
 		DowngradeErrorMessage="A later version of Glyssen is already installed. If you really want to downgrade, first uninstall Glyssen, then do this install again."/>
 
@@ -130,6 +130,10 @@ are trying to support, you're better off using non-advertised shortcuts." -->
           <Component Id="Markdig.Signed.dll" Guid="*">
               <File Id="Markdig.Signed.dll" Name="Markdig.Signed.dll" KeyPath="yes" Source="..\output\release\Markdig.Signed.dll" />
           </Component>
+		  
+          <Component Id="ICSharpCode.SharpZipLib.dll" Guid="*">
+              <File Id="ICSharpCode.SharpZipLib.dll" Name="ICSharpCode.SharpZipLib.dll" KeyPath="yes" Source="..\output\release\ICSharpCode.SharpZipLib.dll" />
+          </Component>
 
           <Component Id="SIL.Core.dll" Guid="*" Win64="yes">
             <File Id="SIL.Core.dll" Name="SIL.Core.dll" KeyPath="yes" Source="..\output\release\SIL.Core.dll" ProcessorArchitecture="x64"/>
@@ -215,16 +219,20 @@ are trying to support, you're better off using non-advertised shortcuts." -->
               <File Id="System.Buffers.dll" Name="System.Buffers.dll" KeyPath="yes" Source="..\output\release\System.Buffers.dll" />
           </Component>
 
-          <Component Id="System.ValueTuple.dll" Guid="*">
-              <File Id="System.ValueTuple.dll" Name="System.ValueTuple.dll" KeyPath="yes" Source="..\output\release\System.ValueTuple.dll" />
-          </Component>
-
           <Component Id="System.Numerics.Vectors.dll" Guid="*">
               <File Id="System.Numerics.Vectors.dll" Name="System.Numerics.Vectors.dll" KeyPath="yes" Source="..\output\release\System.Numerics.Vectors.dll" />
           </Component>
 
           <Component Id="System.Resources.Extensions.dll" Guid="*">
               <File Id="System.Resources.Extensions.dll" Name="System.Resources.Extensions.dll" KeyPath="yes" Source="..\output\release\System.Resources.Extensions.dll" />
+          </Component>
+
+          <Component Id="System.IO.FileSystem.AccessControl.dll" Guid="*">
+              <File Id="System.IO.FileSystem.AccessControl.dll" Name="System.IO.FileSystem.AccessControl.dll" KeyPath="yes" Source="..\output\release\System.IO.FileSystem.AccessControl.dll" />
+          </Component>
+
+          <Component Id="System.IO.Pipelines.dll" Guid="*">
+              <File Id="System.IO.Pipelines.dll" Name="System.IO.Pipelines.dll" KeyPath="yes" Source="..\output\release\System.IO.Pipelines.dll" />
           </Component>
 
           <Component Id="System.Text.Encodings.Web.dll" Guid="*">
@@ -281,12 +289,12 @@ are trying to support, you're better off using non-advertised shortcuts." -->
 				<File Id="System.Runtime.CompilerServices.Unsafe.dll" Name="System.Runtime.CompilerServices.Unsafe.dll" KeyPath="yes" Source="..\output\release\System.Runtime.CompilerServices.Unsafe.dll" />
 		  </Component>
 
-          <Component Id="DotNetZip.dll" Guid="*" Win64="yes">
-            <File Id="DotNetZip.dll" Name="DotNetZip.dll" KeyPath="yes" Source="..\output\release\DotNetZip.dll" ProcessorArchitecture="x64"/>
-          </Component>
-
           <Component Id="L10NSharp.dll" Guid="*" Win64="yes">
             <File Id="L10NSharp.dll" Name="L10NSharp.dll" KeyPath="yes" Source="..\output\release\L10NSharp.dll" ProcessorArchitecture="x64"/>
+          </Component>
+
+          <Component Id="L10NSharp.Windows.Forms.dll" Guid="*" Win64="yes">
+            <File Id="L10NSharp.Windows.Forms.dll" Name="L10NSharp.Windows.Forms.dll" KeyPath="yes" Source="..\output\release\L10NSharp.Windows.Forms.dll" ProcessorArchitecture="x64"/>
           </Component>
 
           <Component Id="Segment.Analytics.CSharp.dll" Guid="*" Win64="yes">
@@ -338,6 +346,7 @@ are trying to support, you're better off using non-advertised shortcuts." -->
 
     <Feature Id="ProductFeature" Level="1" Title="Basic Stuff">
       <ComponentRef Id="CreateGlyssenAppDataFolder"/>
+	  <ComponentRef Id="ICSharpCode.SharpZipLib.dll"/>
       <ComponentRef Id="SIL.Core.dll"/>
       <ComponentRef Id="SIL.Core.Desktop.dll"/>
       <ComponentRef Id="SIL.Windows.Forms.dll"/>
@@ -357,16 +366,16 @@ are trying to support, you're better off using non-advertised shortcuts." -->
       <ComponentRef Id="icuin59.dll"/>
       <ComponentRef Id="icuuc59.dll"/>
 	  <ComponentRef Id="System.Buffers.dll"/>
-	  <ComponentRef Id="System.ValueTuple.dll"/>
 	  <ComponentRef Id="System.Numerics.Vectors.dll"/>
 	  <ComponentRef Id="System.Resources.Extensions.dll"/>
+      <ComponentRef Id="System.IO.FileSystem.AccessControl.dll"/>
+      <ComponentRef Id="System.IO.Pipelines.dll"/>
       <ComponentRef Id="System.Text.Encodings.Web.dll"/>
       <ComponentRef Id="System.Text.Json.dll"/>
       <ComponentRef Id="System.Threading.Tasks.Extensions.dll"/>
       <ComponentRef Id="ParatextData.dll"/>
       <ComponentRef Id="PtxUtils.dll"/>
 	  <ComponentRef Id="Spart.dll"/>   <!-- Referenced by ParatextData (results in Fusion load error, but maybe not actually needed) -->
-	  <ComponentRef Id="DotNetZip.dll"/>
 	  <ComponentRef Id="FuzzySharp.dll"/>
 	  <ComponentRef Id="Markdig.Signed.dll"/>
 	  <ComponentRef Id="Microsoft.Bcl.AsyncInterfaces.dll"/>
@@ -377,6 +386,7 @@ are trying to support, you're better off using non-advertised shortcuts." -->
 	  <ComponentRef Id="System.Memory.dll"/>
 	  <ComponentRef Id="System.Runtime.CompilerServices.Unsafe.dll"/>
       <ComponentRef Id="L10NSharp.dll"/>
+      <ComponentRef Id="L10NSharp.Windows.Forms.dll"/>
       <ComponentRef Id="Glyssen.exe" />
 	  <ComponentRef Id="ComponentDesktopShortcut" />
       <ComponentRef Id="GlyssenShortcut" />

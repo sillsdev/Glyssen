@@ -26,7 +26,7 @@ using BlockNavigatorViewModel = GlyssenEngine.ViewModels.BlockNavigatorViewModel
 
 namespace Glyssen.Dialogs
 {
-	public partial class ProjectSettingsDlg : FormWithPersistedSettings, ILocalizable
+	public partial class ProjectSettingsDlg : FormWithPersistedSettings
 	{
 		private ProjectSettingsViewModel m_model;
 		private WritingSystemSetupModel m_wsViewModel;
@@ -57,24 +57,21 @@ namespace Glyssen.Dialogs
 			for (int i = 0; i < m_cboBookMarker.Items.Count; i++)
 			{
 				var chapterAnnouncement = (ChapterAnnouncement)i;
-				m_cboBookMarker.Items[i] = new ChapterAnnouncementItem(LocalizationManager.GetDynamicString(GlyssenInfo.ApplicationId,
+				m_cboBookMarker.Items[i] = new ChapterAnnouncementItem(
+					LocalizationManager.GetDynamicString(GlyssenInfo.ApplicationId,
 					"DialogBoxes.ProjectSettingsDlg.ChapterAnnouncementTab.BookMarkerComboBox.Items." + chapterAnnouncement,
 					m_cboBookMarker.Items[i].ToString()), chapterAnnouncement);
 			}
 
-			IReadOnlyList<BookScript> books = model.Project.IncludedBooks.Any() ? model.Project.IncludedBooks : model.Project.Books;
+			var books = model.Project.IncludedBooks.Any() ? model.Project.IncludedBooks :
+				model.Project.Books;
 			if (books.All(book => IsNullOrEmpty(book.PageHeader)))
 				RemoveItemFromBookMarkerCombo(ChapterAnnouncement.PageHeader);
 			if (books.All(book => IsNullOrEmpty(book.MainTitle)))
 				RemoveItemFromBookMarkerCombo(ChapterAnnouncement.MainTitle1);
 
 			SetViewModel(model, wsViewModel);
-			Program.RegisterLocalizable(this);
-			HandleStringsLocalized();
-		}
 
-		public void HandleStringsLocalized()
-		{
 			LoadReferenceTextOptions();
 			LoadProjectDramatizationOptions();
 			UpdateQuotePageDisplay();
@@ -162,7 +159,7 @@ namespace Glyssen.Dialogs
 				string key;
 				if (refTextId.Type == ReferenceTextType.Custom)
 				{
-					var fmt = (refTextId.Missing) ?
+					var fmt = refTextId.Missing ?
 						LocalizationManager.GetString("DialogBoxes.ProjectSettingsDlg.MissingReferenceText", "Missing: {0}") :
 						LocalizationManager.GetString("DialogBoxes.ProjectSettingsDlg.CustomReferenceText", "Custom: {0}");
 					key = Format(fmt, refTextId.CustomIdentifier);
@@ -220,7 +217,7 @@ namespace Glyssen.Dialogs
 			PublicationName = m_model.PublicationName;
 			PublicationId = m_model.PublicationId;
 			m_txtVersification.Text = m_model.Versification.Name;
-			m_lblQuoteMarkSummary.Text = m_model.Project.QuoteSystem.ShortSummary;
+			m_lblQuoteMarkSummary.Text = m_model.Project.QuoteSystem?.ShortSummary;
 
 			m_wsFontControl.BindToModel(wsViewModel);
 
@@ -302,6 +299,9 @@ namespace Glyssen.Dialogs
 
 		private void UpdateQuotePageDisplay()
 		{
+			if (m_model.Project == null)
+				return;
+			
 			m_lblQuoteMarkSummary.Text = m_model.Project.QuoteSystem.ShortSummary;
 
 			m_lblQuoteMarkReview.ForeColor = GlyssenColorPalette.ColorScheme.ForeColor;
@@ -432,11 +432,12 @@ namespace Glyssen.Dialogs
 					reparseOkay = true;
 				else
 				{
-					string msg = Format(LocalizationManager.GetString("Project.UnableToLocateTextBundleMsg",
+					var msg = Format(LocalizationManager.GetString("Project.UnableToLocateTextBundleMsg",
 							"The original text release bundle for the project is no longer in its original location ({0}). " +
 							"The Quote Mark Settings cannot be modified without access to it."), m_model.Project.OriginalBundlePath) +
 						Program.LocateBundleYourselfQuestion;
-					string title = LocalizationManager.GetString("Project.UnableToLocateTextBundle", "Unable to Locate Text Bundle", "Message caption");
+					var title = LocalizationManager.GetString("Project.UnableToLocateTextBundle",
+						"Unable to Locate Text Bundle", "Message caption");
 					if (DialogResult.Yes == MessageBox.Show(msg, title, MessageBoxButtons.YesNo))
 						reparseOkay = SelectBundleForProjectDlg.GiveUserChanceToFindOriginalBundle(m_model.Project);
 				}
