@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-23
+
 ### Changed
 - Upgraded several third-party dependencies that GlyssenEngine depends on, including SIL.Core, SIL.DblBundle, SIL.Scripture, SIL.WritingSystems (16.2.0 → 17.0.0), ParatextData, and icu.net. Clients of GlyssenEngine should watch for possible incompatibilities.
 
