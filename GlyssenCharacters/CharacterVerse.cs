@@ -306,7 +306,7 @@ namespace GlyssenCharacters
 
 		internal static string GetLocalizedIndividualCharacterString(string character, string comment)
 		{
-			return Localizer.GetDynamicString(GlyssenInfo.ApplicationId, "CharacterName." + character, character, comment);
+			return Localizer.GetDynamicString(GlyssenInfo.CharactersL10nCacheId, "CharacterName." + character, character, comment);
 		}
 
 		#region Equality Members

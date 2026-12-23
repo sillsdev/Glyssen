@@ -160,7 +160,7 @@ namespace GlyssenCharacters
 		public static string GetCharacterNameForUi(string characterId)
 		{
 			var localizedCharacterId = GetCharacterNameForUi(characterId, (id, english)
-				=> Localizer.GetDynamicString(GlyssenInfo.ApplicationId, id, english));
+				=> Localizer.GetDynamicString(GlyssenInfo.CharactersL10nCacheId, id, english));
 			SingletonLocalizedCharacterIdToCharacterIdDictionary[localizedCharacterId] = characterId;
 
 			return localizedCharacterId;
