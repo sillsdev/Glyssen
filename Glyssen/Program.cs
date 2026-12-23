@@ -391,6 +391,18 @@ namespace Glyssen
 					.GetMethods(BindingFlags.Static | BindingFlags.Public)
 					.Where(m => m.Name == "GetString"));
 
+			// namespaceBeginnings must be a non-empty array that matches no real namespace: all of
+			// this manager's strings are discovered dynamically (via GetDynamicString), never by
+			// static code scanning. L10NSharp's StringExtractor.GetTypesToScan treats both null
+			// (NullReferenceException, since it calls namespaceBeginnings.Count without a null
+			// check) and an empty array (Count == 0 is treated as "no restriction", i.e. scan every
+			// type in every loaded assembly) as reasons to scan, which in this environment hits
+			// real assembly-loading exceptions unrelated to Glyssen and leaves the generated
+			// default xliff file truncated to 0 bytes.
+			var characterIdMgr = LocalizationManager.Create(uiLanguage, GlyssenInfo.CharactersL10nCacheId, "Characters", version,
+				installedStringFileFolder, relativeSettingPathForLocalizationFolder,
+				new[] { GlyssenInfo.CharactersL10nCacheId + ".NoStaticallyScannableCode" }, null);
+
 			LocIncompleteViewModel = new LocalizationIncompleteViewModel(primaryMgr, "glyssen", IssueRequestForLocalization);
 
 			if (IsNullOrEmpty(desiredUiLangId))
