@@ -164,7 +164,7 @@
 
 	</Target>
 
-	<Target Name="GenerateBridgeAppcast">
+	<Target Name="GenerateBridgeAppcast" DependsOnTargets="CheckPrerequisites">
 		<!-- Produces a standalone, correctly-versioned appcast.xml for publishing to this
 			project's legacy TeamCity artifact location only (the one still baked into
 			installations predating the move to GitHub Actions). TeamCity no longer builds
