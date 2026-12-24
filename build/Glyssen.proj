@@ -192,6 +192,30 @@
 	</Target>
 
 	<Target Name="GenerateBridgeAppcastCore">
+		<!-- $(GitVersion_MajorMinorPatch) is normally set by a separate "determine version" build
+			step (see build-test-installer-release.yml's step of that name for the GitHub Actions
+			equivalent) that this standalone bridge target doesn't have. Fall back to the exact
+			release tag at HEAD instead: correct here because this target's whole job is to
+			describe whatever was just tagged and released via GitHub Actions, so TeamCity must be
+			building that same tagged commit. -->
+		<Exec Command="git describe --tags --exact-match"
+			WorkingDirectory="$(RootDir)"
+			ConsoleToMSBuild="true"
+			IgnoreExitCode="true"
+			Condition="'$(GitVersion_MajorMinorPatch)' == ''">
+			<Output TaskParameter="ConsoleOutput" PropertyName="_BridgeAppcastReleaseTag" />
+			<Output TaskParameter="ExitCode" PropertyName="_BridgeAppcastGitDescribeExitCode" />
+		</Exec>
+
+		<!-- ConsoleOutput above merges stderr in too, so on failure it holds git's "fatal:"
+			message rather than a tag; only trust it once the exit code confirms success. -->
+		<PropertyGroup Condition="'$(GitVersion_MajorMinorPatch)' == '' AND '$(_BridgeAppcastGitDescribeExitCode)' == '0'">
+			<GitVersion_MajorMinorPatch>$(_BridgeAppcastReleaseTag.Trim().TrimStart('v'))</GitVersion_MajorMinorPatch>
+		</PropertyGroup>
+
+		<Error Condition="'$(GitVersion_MajorMinorPatch)' == ''"
+			Text="Could not determine a version: HEAD is not exactly on a release tag (vX.Y.Z), and GitVersion_MajorMinorPatch wasn't otherwise supplied." />
+
 		<MakeDir Directories="$(RootDir)\output" ContinueOnError="true" />
 
 		<Copy SourceFiles="$(RootDir)\Installer\appcast.xml" DestinationFolder="$(RootDir)\output" />
