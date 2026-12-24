@@ -175,6 +175,23 @@
 			always pointed to. This target (and the TeamCity build configuration that calls
 			it) can be retired once installations old enough to still be polling the legacy
 			URL are no longer a concern. -->
+
+		<!-- FileUpdate (used below) comes from the SIL.BuildTasks nuget package, imported near
+			the top of this file only if that package is already on disk (Exists is checked once,
+			when this project is first parsed). On a fresh TeamCity checkout it isn't there yet,
+			so unlike every other target that uses FileUpdate, this one can't just depend on
+			RestoreLocalPackages: that target's own restart dance re-invokes BuildInternal (a full
+			solution rebuild), which this lightweight target deliberately avoids. Instead, install
+			just the packages FileUpdate needs, then restart into the target below in a fresh
+			process so the import above actually fires. (MSBuild treats a target restarting into
+			itself by name as a circular dependency, hence the separate target name.) -->
+		<Exec Command='$(NuGetCommand) install SIL.BuildTasks -excludeVersion -PreRelease -source "$(PackageSources)" -solutionDirectory "$(RootDir)"' Condition="$(RestartBuild)" />
+		<Exec Command='$(NuGetCommand) install SIL.ReleaseTasks -excludeVersion -PreRelease -source "$(PackageSources)" -solutionDirectory "$(RootDir)"' Condition="$(RestartBuild)" />
+		<MSBuild Projects="$(MSBuildProjectFullPath)" Targets="GenerateBridgeAppcastCore" Properties="Configuration=$(Configuration)" Condition="$(RestartBuild)" />
+		<CallTarget Targets="GenerateBridgeAppcastCore" Condition="!$(RestartBuild)" />
+	</Target>
+
+	<Target Name="GenerateBridgeAppcastCore">
 		<MakeDir Directories="$(RootDir)\output" ContinueOnError="true" />
 
 		<Copy SourceFiles="$(RootDir)\Installer\appcast.xml" DestinationFolder="$(RootDir)\output" />
